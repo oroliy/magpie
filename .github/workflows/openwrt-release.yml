@@ -22,12 +22,19 @@ jobs:
         include:
           - target: bcm27xx/bcm2710
             arch: aarch64_cortex-a53
+            release: 25.12.0
             sdk: openwrt-sdk-25.12.0-bcm27xx-bcm2710_gcc-14.3.0_musl.Linux-x86_64.tar.zst
             sha256: 88bd8c4969f6615110500fbed32790309c606ff136d680d12d1886208e7636a5
           - target: armsr/armv8
             arch: aarch64_generic
+            release: 25.12.0
             sdk: openwrt-sdk-25.12.0-armsr-armv8_gcc-14.3.0_musl.Linux-x86_64.tar.zst
             sha256: 407f30aae17ca93a65260249f1f5f8ae83efc9393360c9a98e575e65c5b8392e
+          - target: bcm27xx/bcm2711
+            arch: aarch64_cortex-a72
+            release: 24.10.5
+            sdk: openwrt-sdk-24.10.5-bcm27xx-bcm2711_gcc-13.3.0_musl.Linux-x86_64.tar.zst
+            sha256: cb5963f0595a64f5d75f552c3a8db6623e90e524bc50b06627c893b2421eba22
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -42,9 +49,10 @@ jobs:
           TARGET: ${{ matrix.target }}
           SDK: ${{ matrix.sdk }}
           SHA256: ${{ matrix.sha256 }}
+          OPENWRT_RELEASE: ${{ matrix.release }}
         run: |
           set -euo pipefail
-          curl -fL --retry 3 "https://downloads.openwrt.org/releases/25.12.0/targets/$TARGET/$SDK" -o "$RUNNER_TEMP/sdk.tar.zst"
+          curl -fL --retry 3 "https://downloads.openwrt.org/releases/$OPENWRT_RELEASE/targets/$TARGET/$SDK" -o "$RUNNER_TEMP/sdk.tar.zst"
           echo "$SHA256  $RUNNER_TEMP/sdk.tar.zst" | sha256sum -c -
           mkdir "$RUNNER_TEMP/sdk"
           tar --zstd -xf "$RUNNER_TEMP/sdk.tar.zst" -C "$RUNNER_TEMP/sdk" --strip-components=1
@@ -84,8 +92,10 @@ jobs:
           cp artifacts/openwrt-aarch64_cortex-a53/magpie-*.apk "dist/magpie-${version}-aarch64_cortex-a53.apk"
           cp artifacts/openwrt-aarch64_generic/magpie-*.apk "dist/magpie-${version}-aarch64_generic.apk"
           cp artifacts/openwrt-aarch64_cortex-a53/luci-app-magpie-*.apk dist/
-          (cd dist && sha256sum *.apk > SHA256SUMS)
+          cp artifacts/openwrt-aarch64_cortex-a72/magpie_*.ipk dist/
+          cp artifacts/openwrt-aarch64_cortex-a72/luci-app-magpie_*.ipk dist/
+          (cd dist && sha256sum *.apk *.ipk > SHA256SUMS)
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --verify-tag --title "Magpie OpenWrt $TAG" --notes "OpenWrt 25.12 ARM64 packages and LuCI application. Packages are not signed by an OpenWrt repository key."
+            gh release create "$TAG" --verify-tag --title "Magpie OpenWrt $TAG" --notes "OpenWrt 25.12 ARM64 APKs and OpenWrt 24.10 Cortex-A72 IPKs, with LuCI. APKs are not signed by an OpenWrt repository key."
           fi
           gh release upload "$TAG" dist/* --clobber

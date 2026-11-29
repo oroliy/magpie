@@ -11,6 +11,8 @@ The initial OpenWrt release is based on upstream commit
 `2c640b99f684b01ba7a61d9a8261729ba4971b11`; its package version identifies
 the fork's snapshot, not an upstream release tag.
 
+OpenWrt 24.10 builds additionally provide IPKs for `aarch64_cortex-a72`.
+
 ## Install and configure
 
 Install both matching APK files from this fork's OpenWrt release:
@@ -33,6 +35,14 @@ restrict access with your firewall. Anyone with the link can change settings
 and use accounts; plain HTTP carries the key unencrypted. The link changes on
 restart. Credentials and state stay
 in `/etc/magpie` when the package is removed.
+
+The `gateway_addr` and `web_addr` UCI options accept explicit addresses such
+as `192.168.1.1:3425` and `192.168.1.1:3430`. An explicit web address takes
+precedence over `web_lan`. `public_url` optionally sets MAGPIE_PUBLIC_URL.
+To retain a web key across restarts, put it on one line in
+`/etc/magpie/web.key` and restrict the file to root (mode 0600). Binding either
+service outside loopback exposes it to the network; use gateway keys, the web
+key, and firewall rules appropriate to that network.
 
 The service sets `GOMAXPROCS=1`: on the tested S5P6818 board, startup stalled
 in garbage collection with more than one Go execution thread. This limits Go

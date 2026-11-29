@@ -34,6 +34,16 @@ return view.extend({
 			_('This includes WAN interfaces. Anyone with the access link can change settings and use accounts. HTTP sends that link unencrypted; restrict access with your firewall. Find the link in the system log.'));
 		o.rmempty = false;
 		o.depends({ enabled: '1', web: '1' });
+		o = s.option(form.Value, 'web_addr', _('Management page address'),
+			_('Optional host:port. When set, this takes precedence over the all-interfaces option.'));
+		o.datatype = 'ipaddrport(1)';
+		o.placeholder = '127.0.0.1:3430';
+		o.depends({ enabled: '1', web: '1' });
+		o = s.option(form.Value, 'gateway_addr', _('Gateway address'),
+			_('A non-loopback address exposes the gateway to the network; restrict access with keys and a firewall.'));
+		o.datatype = 'ipaddrport(1)';
+		o.placeholder = '127.0.0.1:3425';
+		o.depends('enabled', '1');
 		return m.render();
 	},
 

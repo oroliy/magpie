@@ -33,8 +33,9 @@ define Build/Compile
 endef
 
 define Package/magpie/install
-	$(INSTALL_DIR) $(1)/usr/bin $(1)/etc/init.d $(1)/etc/config
+	$(INSTALL_DIR) $(1)/usr/bin $(1)/usr/libexec $(1)/etc/init.d $(1)/etc/config
 	$(INSTALL_BIN) $(MAGPIE_BINARY) $(1)/usr/bin/magpie
+	$(INSTALL_BIN) ./files/magpie-start $(1)/usr/libexec/magpie-start
 	$(INSTALL_BIN) ./files/magpie.init $(1)/etc/init.d/magpie
 	$(INSTALL_CONF) ./files/magpie.config $(1)/etc/config/magpie
 endef
