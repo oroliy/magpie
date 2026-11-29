@@ -57,3 +57,5 @@ workflow `.github/workflows/openwrt-release.yml` verifies the hashes of the
 workflow artifacts. Pushing an `openwrt-v<version>` tag also publishes a
 release in the current repository; manual runs only upload artifacts. This
 does not use the upstream maintainers' separate release repository or keys.
+GitHub requires the workflow to exist on the repository's default branch
+before it offers manual dispatch; tag-triggered builds use the tagged commit.
