@@ -1,0 +1,91 @@
+name: OpenWrt packages
+
+on:
+  push:
+    tags: ['openwrt-v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Numeric package version, e.g. 0.1.5049
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: bcm27xx/bcm2710
+            arch: aarch64_cortex-a53
+            sdk: openwrt-sdk-25.12.0-bcm27xx-bcm2710_gcc-14.3.0_musl.Linux-x86_64.tar.zst
+            sha256: 88bd8c4969f6615110500fbed32790309c606ff136d680d12d1886208e7636a5
+          - target: armsr/armv8
+            arch: aarch64_generic
+            sdk: openwrt-sdk-25.12.0-armsr-armv8_gcc-14.3.0_musl.Linux-x86_64.tar.zst
+            sha256: 407f30aae17ca93a65260249f1f5f8ae83efc9393360c9a98e575e65c5b8392e
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Install SDK prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential file gawk gettext git libncurses-dev libssl-dev python3 python3-setuptools rsync unzip wget zlib1g-dev zstd
+      - name: Download verified OpenWrt SDK
+        env:
+          TARGET: ${{ matrix.target }}
+          SDK: ${{ matrix.sdk }}
+          SHA256: ${{ matrix.sha256 }}
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 "https://downloads.openwrt.org/releases/25.12.0/targets/$TARGET/$SDK" -o "$RUNNER_TEMP/sdk.tar.zst"
+          echo "$SHA256  $RUNNER_TEMP/sdk.tar.zst" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/sdk"
+          tar --zstd -xf "$RUNNER_TEMP/sdk.tar.zst" -C "$RUNNER_TEMP/sdk" --strip-components=1
+      - name: Build packages
+        env:
+          TAG: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then version="${TAG#openwrt-v}"; else version="$INPUT_VERSION"; fi
+          bash build/openwrt/build.sh "$RUNNER_TEMP/sdk" "$version" "$RUNNER_TEMP/packages"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openwrt-${{ matrix.arch }}
+          path: ${{ runner.temp }}/packages/*
+          if-no-files-found: error
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/openwrt-v')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Publish packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          mkdir dist
+          version="${TAG#openwrt-v}"
+          cp artifacts/openwrt-aarch64_cortex-a53/magpie-*.apk "dist/magpie-${version}-aarch64_cortex-a53.apk"
+          cp artifacts/openwrt-aarch64_generic/magpie-*.apk "dist/magpie-${version}-aarch64_generic.apk"
+          cp artifacts/openwrt-aarch64_cortex-a53/luci-app-magpie-*.apk dist/
+          (cd dist && sha256sum *.apk > SHA256SUMS)
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --verify-tag --title "Magpie OpenWrt $TAG" --notes "OpenWrt 25.12 ARM64 packages and LuCI application. Packages are not signed by an OpenWrt repository key."
+          fi
+          gh release upload "$TAG" dist/* --clobber
