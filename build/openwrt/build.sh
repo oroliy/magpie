@@ -28,6 +28,6 @@ make defconfig
 make package/magpie/clean package/luci-app-magpie/clean MAGPIE_VERSION="$version"
 make package/magpie/compile package/luci-app-magpie/compile \
 	MAGPIE_VERSION="$version" MAGPIE_BINARY="$sdk/magpie-arm64" V=s
-find bin/packages -type f \( -name "magpie-$version-r1.apk" -o -name "luci-app-magpie-$version-r1.apk" -o -name "magpie_${version}-1_*.ipk" -o -name "luci-app-magpie_${version}-1_*.ipk" \) -exec cp {} "$output/" \;
+find bin/packages -type f \( -name "magpie-$version-r1.apk" -o -name "luci-app-magpie-$version-r1.apk" -o -name "magpie_${version}-r1_*.ipk" -o -name "luci-app-magpie_${version}-r1_*.ipk" \) -exec cp {} "$output/" \;
 test -n "$(find "$output" -maxdepth 1 -name "magpie*$version*" -print -quit)"
 test -n "$(find "$output" -maxdepth 1 -name "luci-app-magpie*$version*" -print -quit)"
