@@ -1,0 +1,36 @@
+{
+  "summary": "该 PR 把设置里的模型选择（Codex 的标题/描述/补全、图像识别、图像生成）从「任意 provider 下的名字」改成按各自的候选列表校验：新选一个 magpie 不提供的模型会返回 400 并保留原值，已保存但供应商不再提供的旧选择不会挡住其他设置的保存。页面上没有新增控件或文案，改动只体现在这几处选择保存时的行为。",
+  "scenes": [
+    {
+      "title": "设置里的模型选择",
+      "shots": [
+        {
+          "file": "01-settings-models-tab.png",
+          "caption": "设置 › 模型：这次改动校验的几处模型选择所在的位置",
+          "width": 2560
+        },
+        {
+          "file": "02-images-model-picks.png",
+          "caption": "设置 › 模型 › 图像：识图模型与生图模型两处选择",
+          "width": 2168
+        },
+        {
+          "file": "03-vision-model-picker.png",
+          "caption": "识图模型展开后的候选列表",
+          "width": 2168
+        }
+      ]
+    }
+  ],
+  "video": "preview.mp4",
+  "poster": "poster.png",
+  "errors": [
+    "设置里的模型选择 · scroll : nothing visible matches #codexTitlesRow (1 in the page)"
+  ],
+  "leak": false,
+  "skipped": null,
+  "mismatch": "描述说被供应商停掉的旧选择会在页面上「显示为缺失」，但 diff 没有新增或改动这条显示：它沿用原有逻辑，且只在供应商被移除或关掉时才出现；diff 也没有给这几处选择加任何新的提示或标记。",
+  "unseen": "沙盒里的模型选择器只列出 magpie 提供的模型，无法在界面上做出会被拒绝的选择，所以 400 拒绝提示看不到；也没有「供应商停用了已保存模型」的数据，那种旧的已保存选择仍被保留的状态同样无法呈现。",
+  "interactive": true,
+  "pages": 1
+}

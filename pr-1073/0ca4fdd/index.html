@@ -1,0 +1,14 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>#1073 界面预览 · 0ca4fdd</title>
+<style>:root{color-scheme:light dark;--bg:#f6f6f7;--fg:#1d1d1f;--muted:#6e6e73;--card:#fff;--line:#e5e5ea}
+@media (prefers-color-scheme:dark){:root{--bg:#111113;--fg:#f2f2f4;--muted:#9a9aa0;--card:#1c1c1f;--line:#2c2c30}}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.6 -apple-system,"Segoe UI","PingFang SC","Noto Sans CJK SC",sans-serif}
+main{max-width:1100px;margin:0 auto;padding:28px 16px 60px}h1{font-size:20px;margin:0 0 4px}.m{color:var(--muted);font-size:13px;margin:0 0 20px}
+video,img{display:block;width:100%;border-radius:10px;border:1px solid var(--line);background:var(--card)}figure{margin:0 0 28px}figcaption{color:var(--muted);font-size:13px;margin-top:8px}
+a{color:inherit}</style>
+<main><h1>#1073 界面预览</h1><p class="m">commit 0ca4fdd · <a href="https://github.com/yetone/magpie/pull/1073">回到 PR</a> · 该 PR 把设置里的模型选择（Codex 的标题/描述/补全、图像识别、图像生成）从「任意 provider 下的名字」改成按各自的候选列表校验：新选一个 magpie 不提供的模型会返回 400 并保留原值，已保存但供应商不再提供的旧选择不会挡住其他设置的保存。页面上没有新增控件或文案，改动只体现在这几处选择保存时的行为。</p>
+<figure><video src="preview.mp4" controls autoplay muted playsinline poster="poster.png"></video><figcaption>红线是鼠标走过的轨迹，红色圆环是一次点击；底部文字是这一步在做什么。空格暂停，← → 逐段查看。</figcaption></figure>
+<figure><img src="01-settings-models-tab.png" alt="设置 › 模型：这次改动校验的几处模型选择所在的位置"><figcaption>设置里的模型选择 · 设置 › 模型：这次改动校验的几处模型选择所在的位置</figcaption></figure>
+<figure><img src="02-images-model-picks.png" alt="设置 › 模型 › 图像：识图模型与生图模型两处选择"><figcaption>设置里的模型选择 · 设置 › 模型 › 图像：识图模型与生图模型两处选择</figcaption></figure>
+<figure><img src="03-vision-model-picker.png" alt="识图模型展开后的候选列表"><figcaption>设置里的模型选择 · 识图模型展开后的候选列表</figcaption></figure>
+</main></html>
