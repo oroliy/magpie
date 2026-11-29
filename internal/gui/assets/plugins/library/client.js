@@ -973,10 +973,19 @@ magpie.plugin("library", (ctx) => {
     if (kind === "project") return name ? t("Skill {name}", { name }) : t("The project");
     return what;
   }
+  const fileProblem = (agent, what) => (lib.problems || []).filter((p) => p.agent === agent && p.what === what).map((p) => p.error).join("\n");
+  function fileMark(problem) {
+    const mark = el("span", "lib-filemark");
+    mark.title = problem;
+    mark.setAttribute("role", "img");
+    mark.setAttribute("aria-label", t("Not written") + ": " + problem);
+    return mark;
+  }
   // a chip's write changes the list without drawing the page again: the
   // card is put right in place (the chip clicked is held where it is on the
   // screen by app.js, as for any click)
   function syncProblems() {
+    page.querySelector(".lib-mcpfiles")?.replaceWith(mcpFileProblems());
     const was = page.querySelector(":scope > .lib-problems");
     const card = problemsCard();
     if (!was && !card) return;
@@ -2993,6 +3002,8 @@ magpie.plugin("library", (ctx) => {
     const row = el("div", "row lib-row click" + (isOpen ? " open" : "") + (a.asleep ? " asleep" : ""));
     const who = el("div", "who");
     const name = el("div", "name", a.name);
+    const problem = fileProblem(a.agent, "instructions");
+    if (problem) name.append(fileMark(problem));
     who.append(name);
     const sub = el("div", "sub");
     if (a.asleep) { if (a.path) sub.append(el("span", "lib-path", tilde(a.path))); }
@@ -3130,6 +3141,9 @@ magpie.plugin("library", (ctx) => {
     return (a) => {
       if (a.remote && !inHub(s)) return t("{agent} is on another computer: it reaches only the servers that go through the router", { agent: a.name });
       if (remote(s) && a.noRemote) return t("{agent} runs only a command from its settings — add a remote server in its Connectors instead", { agent: a.name });
+      // through the router the agent's own file holds nothing of the
+      // server: magpie dials it and expands the variable itself
+      if (throughHub(s, a)) return "";
       if (s.transport === "sse" && a.noSSE) return t("{agent} can't reach a server over SSE — only a command or streamable HTTP", { agent: a.name });
       // #1250: written there as it is, the agent would send the text
       // itself; written with the value, the token would be in its file
@@ -3140,9 +3154,12 @@ magpie.plugin("library", (ctx) => {
   // (command) reference a variable: ${NAME}, as the library writes one
   const envRef = /\$\{[A-Za-z_][A-Za-z0-9_]*\}/;
   const envRefs = (s) => Object.values((remote(s) ? s.headers : s.env) || {}).some((v) => envRef.test(v));
-  // reaches(s) says whether an agent can be given the server
+  // remote says whether the server is a URL
   const remote = (s) => s.transport === "http" || s.transport === "sse";
-  const reaches = (s) => (a) => !a || (!(a.remote && !inHub(s)) && !(remote(s) && a.noRemote) && !(s.transport === "sse" && a.noSSE) && !(envRefs(s) && a.noEnvRefs));
+  // The router dials the server and expands references itself, so only
+  // the router's HTTP entry has to fit the agent's own file
+  const throughHub = (s, a) => !!lib.mcpHub && inHub(s, a) && !a.noRemote;
+  const reaches = (s) => (a) => !a || throughHub(s, a) || (!(a.remote && !inHub(s)) && !(remote(s) && a.noRemote) && !(s.transport === "sse" && a.noSSE) && !(envRefs(s) && a.noEnvRefs));
 
   let serversOffFolded = true; // the servers turned off, folded below the ones on
   try { serversOffFolded = localStorage.getItem("magpie.offServersOpen") !== "1"; } catch {}
@@ -3157,6 +3174,7 @@ magpie.plugin("library", (ctx) => {
     // comes and goes reads as no such feature (the owner, 11-23)
     body.append(...hubPart());
     queueMicrotask(loadWeekCalls);
+    body.append(mcpFileProblems());
     if (!lib.servers.length) {
       const add = button(t("＋ Add a server"), "action", () => editServer(null));
       body.append(empty(t("No servers in the library yet"), lib.foundServers.length && !agentless() ? t("Add one, or bring in those your agents already have, below.") : t("Paste a server's JSON from its README, or fill it in."), add));
@@ -3261,6 +3279,26 @@ magpie.plugin("library", (ctx) => {
     }
     body.append(...nativeSection("mcp"));
     body.append(discover("mcp"));
+  }
+
+  // Whole-file failures belong to the agent, not an individual server
+  // Keep them visible even when the summary is hidden or no server is listed
+  function mcpFileProblems() {
+    const list = el("div", "list lib-list lib-mcpfiles");
+    for (const a of lib.agents.filter((a) => a.mcp && (!gatewayPage() || a.remote))) {
+      const problem = fileProblem(a.id, "mcp");
+      if (!problem) continue;
+      const row = el("div", "row lib-row"), who = el("div", "who");
+      const name = el("div", "name", a.name);
+      name.append(fileMark(problem));
+      const sub = el("div", "sub");
+      sub.append(a.asleep ? el("span", "lib-path", tilde(a.mcp)) : pathLink(a.mcp));
+      who.append(name, sub);
+      row.append(agentIcon(a.icon), who);
+      list.append(row);
+    }
+    list.hidden = !list.childElementCount;
+    return list;
   }
 
   // The MCP hub (#2679): magpie as each agent's one MCP server, handing
@@ -3426,10 +3464,9 @@ magpie.plugin("library", (ctx) => {
       })));
     return row;
   }
-  // every server is behind the hub, magpie's own image server too, but one
-  // the user keeps direct (#4382): each agent's own entry (inHub in
-  // mcp_hub.go)
-  const inHub = (s) => s.hub !== "direct";
+  // A direct server and a WSL agent's own image server stay in that
+  // agent's file (inHub and isSelf in the library)
+  const inHub = (s, a) => s.hub !== "direct" && !(a?.id?.includes("@wsl:") && !remote(s) && s.args?.[0] === "mcp" && s.args?.[1] === "image");
   // the servers each agent is given directly, by name, for the hub's lines
   const directNames = () => lib.servers.filter((s) => !inHub(s)).map((s) => s.name).join(", ");
   // what the hub serves: its servers, their tools as far as checked, and
@@ -5353,18 +5390,18 @@ magpie.plugin("library", (ctx) => {
           g.append(...field(t("Sign-in"), signBox, t("For a server that asks you to sign in (OAuth): magpie signs in once, and every agent given it uses that sign-in")));
         } else appBox = null;
       }
-      // how long the agents that take one (Codex's startup_timeout_sec)
-      // wait for it to start, shown only when one of them is here (#3168)
+      // how long agents with an independent startup timeout wait for it
+      // to start, shown only when one of them is here (#3168, #3536)
       const slow = [...new Set(all.filter((a) => a.startup).map((a) => a.name))];
       if (slow.length) {
-        const wait = field2(d.startupTimeout || "", "30", (v) => {
+        const wait = field2(d.startupTimeout || "", "", (v) => {
           wait.value = v.replace(/\D/g, "").slice(0, 5);
           d.startupTimeout = Number(wait.value) || 0;
         });
         wait.inputMode = "numeric";
         wait.classList.add("lib-startup");
         wait.setAttribute("aria-label", t("Startup timeout"));
-        g.append(...field(t("Startup timeout"), wait, t("Seconds {agents} waits for it to start and list its tools. Empty leaves {agents}'s own 30; a value you wrote in its config.toml by hand is kept", { agents: slow.join(", ") })));
+        g.append(...field(t("Startup timeout"), wait, t("Seconds {agents} waits for the server to start. Empty uses each agent's own default; hand-written values in its config are kept", { agents: slow.join(", ") })));
       }
       slot.append(g);
       if (appBox) drawApp();
@@ -8087,6 +8124,28 @@ magpie.plugin("library", (ctx) => {
   // closed, so it doesn't vanish under the pointer.
   const projectShown = new Map(); // project dir → the skills its open card lists
   const projectAgents = () => shownAgents().filter((a) => a.projectSkills);
+  const projectSkillBlocked = (p, a) => p.dshRoot && a.id.split("@")[0] === "dsh"
+    ? t("DeepSeek Harness reads project skills at {root}, not in this subfolder", { root: p.dshRoot }) : "";
+  // An old local choice can still be removed, but never added back while
+  // dsh reads from an ancestor. Other chips leave that choice as it was
+  function projectSkillRemoval(p, on, chips) {
+    for (const c of chips.children) {
+      const id = c.dataset.agent;
+      const why = id && projectSkillBlocked(p, { id });
+      if (!why || !on.includes(id) || !c.classList.contains("blocked") || c.classList.contains("always")) continue;
+      c.removeAttribute("aria-disabled");
+      c.title = why + "\n" + t("{agent} has it — click to take it away", { agent: nameOf(id) });
+      const remove = c.onclick;
+      c.onclick = (e) => {
+        remove(e);
+        if (c.getAttribute("aria-pressed") === "false") {
+          c.setAttribute("aria-disabled", "true");
+          c.title = why;
+        }
+      };
+    }
+    return chips;
+  }
   // a project's file may take less than the agent's own: Pi's .pi/mcp.json
   // no SSE, whatever extension its user-wide file is for
   const projectMCPAgents = () => shownAgents().filter((a) => a.projectMCP).map((a) => (a.projectNoSSE ? { ...a, noSSE: true } : a));
@@ -8245,10 +8304,13 @@ magpie.plugin("library", (ctx) => {
       const on = p.skills[s.name] || [];
       // an agent reading the same folder as one that has it has it too
       const via = (a) => { const o = on.find((id) => agentOf(id)?.projectSkills === a.projectSkills); return o ? nameOf(o) : ""; };
-      row.append(mark(s.icon, GLYPH.skill), w, scopedChips(p, s, all, "skill", { via, cantOff: routedOff }));
+      const blocked = (a) => (s.agents || []).includes(a.id) && !s.hidden ? "" : projectSkillBlocked(p, a);
+      row.append(mark(s.icon, GLYPH.skill), w, projectSkillRemoval(p, on, scopedChips(p, s, all, "skill", { via, cantOff: routedOff, blocked })));
       card.append(row);
     }
     const dirs = [...new Set(all.map((a) => a.projectSkills))];
+    const dsh = all.find((a) => projectSkillBlocked(p, a));
+    if (dsh) card.append(el("p", "lib-aside lib-projfoot lib-projdsh", projectSkillBlocked(p, dsh)));
     card.append(el("p", "lib-aside lib-projfoot", t("Placed in {dirs} of the project and kept out of git, its .gitignore untouched. A folder there that isn't magpie's is left as it is.", { dirs: dirs.join(", ") })));
     const skip = shownAgents().filter((a) => a.skills && !a.projectSkills);
     if (skip.length) card.append(el("p", "lib-aside lib-projfoot", t("{agents} reads no project skills folder magpie knows of.", { agents: skip.map((a) => a.name).join(", ") })));
@@ -8316,9 +8378,10 @@ magpie.plugin("library", (ctx) => {
           const ids = [...new Set(offs.flatMap((n) => global(byName(n))))];
           await change("projects/skill-off", { dir: p.dir, names: offs, agents: ids }, t("{item} is off in {name} for {agents}", { item: offs.join(", "), name: p.name, agents: ids.map(nameOf).join(", ") }));
         }
-        const ids = new Set(all.map((a) => a.id));
+        const available = all.filter((a) => !projectSkillBlocked(p, a));
+        const ids = new Set(available.map((a) => a.id));
         const used = [...new Set(Object.values(p.skills || {}).flat())].filter((id) => ids.has(id));
-        const agents = used.length ? used : all.filter((a) => !a.gone && !a.unseen && !a.asleep).map((a) => a.id);
+        const agents = used.length ? used : available.filter((a) => !a.gone && !a.unseen && !a.asleep).map((a) => a.id);
         const names = (xs) => xs.join(", ");
         if (adds.length && agents.length) {
           await change("projects/skills", { dir: p.dir, names: adds, agents }, adds.length === 1
@@ -8521,7 +8584,8 @@ magpie.plugin("library", (ctx) => {
       const say = (next) => next.length
         ? t("{item} is in {name} for {agents}", { item: b.name, name: p.name, agents: next.map(nameOf).join(", ") })
         : t("{item} is out of {name}", { item: b.name, name: p.name });
-      row.append(glyph(GLYPH.folder), w, agentChips(all, on, projectChange("projects/plugin", p.dir, b.name, say)));
+      const blocked = (a) => a.projectSkills && !a.projectMCP && !a.projectSubagents && !a.projectHooks ? projectSkillBlocked(p, a) : "";
+      row.append(glyph(GLYPH.folder), w, projectSkillRemoval(p, on, agentChips(all, on, projectChange("projects/plugin", p.dir, b.name, say), { blocked })));
       card.append(row);
     }
     // the plugins Claude Code has installed itself, which only Claude reads

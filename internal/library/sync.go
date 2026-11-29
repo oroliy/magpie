@@ -523,8 +523,8 @@ type AgentView struct {
 	// ToolsOff: it can be told to leave out single tools of a server
 	// (mcp_tools_off.go); the page names those that can't
 	ToolsOff bool `json:"toolsOff,omitempty"`
-	// Startup: it is given a server's startup timeout (Codex's
-	// startup_timeout_sec)
+	// Startup: it is given a server's independent startup timeout
+	// (mcpFile.startupKey), not a shared request/tool timeout
 	Startup bool   `json:"startup,omitempty"`
 	MCPVia  string `json:"mcpVia,omitempty"`
 	// Hub, with the MCP hub on, is "on" for an agent given magpie's one
@@ -885,7 +885,7 @@ func readView(problems []Problem, kind readKind) (*View, error) {
 			av.NoRemote = t.MCP.supports(&Server{Transport: "http"}) != nil
 			av.NoEnvRefs = t.MCP.refsOf() == envSyntax{}
 			av.ToolsOff = toolsOffOf(t) != toolsNone
-			av.Startup = t.MCP.Format == fmtCodex
+			av.Startup = t.MCP.startupKey() != ""
 			if l.MCPHub {
 				a := l.Applied[t.Agent.ID]
 				if a == nil {
@@ -1191,10 +1191,11 @@ type reach struct {
 	shapes map[string]*shape
 	remote []string
 	order  []string // every agent it knows, as found
+	hub    bool
 }
 
 func reachNow(l *Library) reach {
-	r := reach{mcp: map[string]*mcpFile{}, shapes: map[string]*shape{}}
+	r := reach{mcp: map[string]*mcpFile{}, shapes: map[string]*shape{}, hub: l.MCPHub}
 	ts, asleep := targetsAsleep(false)
 	for _, t := range ts {
 		if t.MCP != nil {
@@ -1218,8 +1219,20 @@ func reachNow(l *Library) reach {
 }
 
 func (r reach) takes(a string, s *Server) bool {
-	return r.mcp[a] != nil && r.mcp[a].supports(s) == nil || r.shapes[a] != nil && r.shapes[a].reaches(s) ||
-		slices.Contains(r.remote, a) && inHub(s, a)
+	if r.mcp[a] != nil && r.mcp[a].supports(s) == nil || r.shapes[a] != nil && r.shapes[a].reaches(s) ||
+		slices.Contains(r.remote, a) && inHub(s, a) {
+		return true
+	}
+	// The router dials the server and expands its references in memory,
+	// so an agent need only support the router's HTTP entry (#5227)
+	if !r.hub || !inHub(s, a) {
+		return false
+	}
+	if f := r.mcp[a]; f != nil {
+		return f.supports(&Server{Transport: "http"}) == nil
+	}
+	sh := r.shapes[a]
+	return sh != nil && sh.MCP != "" && !sh.NoRemote
 }
 
 // RemoveServer takes a server out of the library and out of every agent
